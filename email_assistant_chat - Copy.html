@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Email Assistant Chat</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #2c3e50; /* Dark blue background */
+            color: #ecf0f1; /* Light text */
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+        }
+        .chat-container {
+            width: 90%;
+            max-width: 700px;
+            height: 80vh;
+            background-color: #34495e; /* Slightly lighter blue for container */
+            border-radius: 10px;
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.4);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+        .chat-header {
+            background-color: #2980b9; /* Header blue */
+            padding: 15px;
+            text-align: center;
+            font-size: 1.5em;
+            font-weight: bold;
+            border-top-left-radius: 10px;
+            border-top-right-radius: 10px;
+        }
+        .chat-messages {
+            flex-grow: 1;
+            padding: 20px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        .message {
+            padding: 10px 15px;
+            border-radius: 15px;
+            max-width: 80%;
+            word-wrap: break-word;
+        }
+        .user-message {
+            align-self: flex-end;
+            background-color: #27ae60; /* Green for user messages */
+            color: white;
+        }
+        .bot-message {
+            align-self: flex-start;
+            background-color: #5d6d7e; /* Gray for bot messages */
+            color: white;
+        }
+        .chat-input-area {
+            display: flex;
+            padding: 15px;
+            background-color: #2c3e50;
+            border-bottom-left-radius: 10px;
+            border-bottom-right-radius: 10px;
+        }
+        .chat-input-area input[type="text"] {
+            flex-grow: 1;
+            padding: 10px;
+            border: none;
+            border-radius: 20px;
+            background-color: #ecf0f1;
+            color: #2c3e50;
+            font-size: 1em;
+            margin-right: 10px;
+            outline: none;
+        }
+        .chat-input-area button {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 20px;
+            background-color: #3498db; /* Blue for send button */
+            color: white;
+            font-size: 1em;
+            cursor: pointer;
+            transition: background-color 0.2s ease;
+            outline: none;
+        }
+        .chat-input-area button.mic-button {
+            background-color: #e74c3c; /* Red for mic button */
+            margin-left: 5px;
+        }
+        .chat-input-area button.mic-button.recording {
+            background-color: #c0392b; /* Darker red when recording */
+            animation: pulse-mic 1s infinite alternate;
+        }
+        @keyframes pulse-mic {
+            from { transform: scale(1); }
+            to { transform: scale(1.05); }
+        }
+        .chat-input-area button:hover {
+            background-color: #2980b9;
+        }
+        .info-message {
+            font-size: 0.9em;
+            color: #bdc3c7;
+            text-align: center;
+            margin-top: 10px;
+        }
+        a {
+            color: #85c1e9; /* Light blue for links */
+            text-decoration: none;
+        }
+        a:hover {
+            text-decoration: underline;
+        }
+    </style>
+</head>
+<body>
+    <div class="chat-container">
+        <div class="chat-header">Your Personal Email Assistant</div>
+        <div class="chat-messages" id="chatMessages">
+            <div class="bot-message message">Hello! I'm your Email Assistant, now with voice! You can tell me what to do with your emails.</div>
+            <div class="bot-message message">**How to use Voice:** Click the Microphone button and start speaking. Click it again to stop.</div>
+            <div class="bot-message message">**Try saying:** "Open Gmail", "Compose email to John Doe", "Search emails for Project Report", or "Send email to Jane Doe with subject Meeting and body Hello Jane, just confirming.".</div>
+        </div>
+        <div class="chat-input-area">
+            <input type="text" id="chatInput" placeholder="Type or speak your command...">
+            <button id="sendButton">Send</button>
+            <button id="micButton" class="mic-button">🎙️</button>
+        </div>
+    </div>
+
+    <script>
+        const chatInput = document.getElementById('chatInput');
+        const sendButton = document.getElementById('sendButton');
+        const micButton = document.getElementById('micButton');
+        const chatMessages = document.getElementById('chatMessages');
+
+        let recognition;
+        let isRecording = false;
+
+        // Check for Web Speech API support
+        if ('webkitSpeechRecognition' in window) {
+            recognition = new webkitSpeechRecognition();
+            recognition.continuous = false; // Capture a single phrase
+            recognition.interimResults = false; // Only return final results
+            recognition.lang = 'en-US';
+
+            recognition.onstart = function() {
+                isRecording = true;
+                micButton.classList.add('recording');
+                micButton.textContent = '🔴 Recording...';
+                addMessage('Bot: Listening...', 'bot');
+            };
+
+            recognition.onresult = function(event) {
+                const transcript = event.results[0][0].transcript;
+                chatInput.value = transcript;
+                processCommand(transcript); // Process the recognized speech
+                micButton.classList.remove('recording');
+                micButton.textContent = '🎙️';
+                isRecording = false;
+            };
+
+            recognition.onerror = function(event) {
+                console.error('Speech recognition error', event.error);
+                addMessage(`Bot: Voice input error: ${event.error}. Try again or type.`, 'bot');
+                micButton.classList.remove('recording');
+                micButton.textContent = '🎙️';
+                isRecording = false;
+            };
+
+            recognition.onend = function() {
+                if (isRecording) { // If it ended naturally, but we were still in recording state
+                    micButton.classList.remove('recording');
+                    micButton.textContent = '🎙️';
+                    isRecording = false;
+                }
+            };
+
+            micButton.addEventListener('click', () => {
+                if (isRecording) {
+                    recognition.stop();
+                } else {
+                    recognition.start();
+                }
+            });
+        } else {
+            micButton.disabled = true;
+            micButton.textContent = 'Voice Not Supported';
+            addMessage('Bot: Your browser does not support Web Speech Recognition. Please use text input.', 'bot');
+            console.warn('Web Speech API not supported in this browser.');
+        }
+
+        function addMessage(text, sender) {
+            const messageDiv = document.createElement('div');
+            messageDiv.classList.add('message');
+            messageDiv.classList.add(sender === 'user' ? 'user-message' : 'bot-message');
+            messageDiv.innerHTML = text;
+            chatMessages.appendChild(messageDiv);
+            chatMessages.scrollTop = chatMessages.scrollHeight; // Auto-scroll to bottom
+        }
+
+        async function processCommand(command) {
+            addMessage(command, 'user');
+            const lowerCommand = command.toLowerCase();
+            let botResponse = "Sorry, I didn't understand that command. Please try one of the examples like: 'Open Gmail', 'Compose email to [name]', 'Search emails for [keyword]', or 'Send email to [recipient] with subject [subject] and body [body]'. For mass emails, specify multiple recipients separated by commas.";
+
+            // --- Open Gmail ---
+            if (lowerCommand.includes('open gmail') || lowerCommand.includes('check my inbox') || lowerCommand.includes('go to my emails')) {
+                window.open('https://mail.google.com', '_blank');
+                botResponse = "Opening Gmail in a new tab for you!";
+            }
+            // --- Compose Email (general) ---
+            else if (lowerCommand.includes('compose email') || lowerCommand.includes('write email') || lowerCommand.includes('start new email')) {
+                const recipientMatch = lowerCommand.match(/(?:to|for) (.+?)(?:$| with subject| and body)/);
+                const recipient = recipientMatch && recipientMatch[1] ? recipientMatch[1].trim() : '';
+                const composeUrl = `https://mail.google.com/mail/u/0/?view=cm&fs=1&tf=1${recipient ? `&to=${encodeURIComponent(recipient)}` : ''}`;
+                window.open(composeUrl, '_blank');
+                botResponse = `Opening a new compose window${recipient ? ` for ${recipient}` : ''} in Gmail.`;
+            }
+            // --- Search Emails ---
+            else if (lowerCommand.includes('search emails for') || lowerCommand.includes('find emails about')) {
+                const queryMatch = lowerCommand.match(/(?:search emails for|find emails about) (.+)/);
+                const query = queryMatch && queryMatch[1] ? queryMatch[1].trim() : '';
+                if (query) {
+                    const searchUrl = `https://mail.google.com/mail/u/0/#search/${encodeURIComponent(query)}`;
+                    window.open(searchUrl, '_blank');
+                    botResponse = `Searching Gmail for '${query}' in a new tab!`;
+                } else {
+                    botResponse = "Please provide a keyword to search for, e.g., 'Search emails for meeting notes'.";
+                }
+            }
+            // --- Send Individual Email ---
+            else if (lowerCommand.includes('send email to')) {
+                const sendMatch = lowerCommand.match(/send(?: an| a)? email to (.+?)(?: with subject (.+?))?(?: and body (.+))?$/);
+                if (sendMatch) {
+                    const recipient = sendMatch[1] ? sendMatch[1].trim() : '';
+                    const subject = sendMatch[2] ? sendMatch[2].trim() : '';
+                    const body = sendMatch[3] ? sendMatch[3].trim() : '';
+
+                    if (recipient) {
+                        const composeUrl = `https://mail.google.com/mail/u/0/?view=cm&fs=1&tf=1&to=${encodeURIComponent(recipient)}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+                        window.open(composeUrl, '_blank');
+                        botResponse = `Opening Gmail compose with recipient: ${recipient}, subject: '${subject}', and body. Please review and send.`;
+                    } else {
+                        botResponse = "Please specify a recipient for the email, e.g., 'Send email to john@example.com'.";
+                    }
+                }
+            }
+            // --- Send Mass Email ---
+            else if (lowerCommand.includes('send mass email to') || lowerCommand.includes('send group email to')) {
+                const massSendMatch = lowerCommand.match(/send (?:mass|group)? email(?:s)? to (.+?)(?: with subject (.+?))?(?: and body (.+))?$/);
+                if (massSendMatch) {
+                    const recipients = massSendMatch[1] ? massSendMatch[1].trim().split(/\s*,\s*/) : [];
+                    const subject = massSendMatch[2] ? massSendMatch[2].trim() : '';
+                    const body = massSendMatch[3] ? massSendMatch[3].trim() : '';
+
+                    if (recipients.length > 0) {
+                        // Use bcc for mass emails for privacy by default
+                        const composeUrl = `https://mail.google.com/mail/u/0/?view=cm&fs=1&tf=1&bcc=${encodeURIComponent(recipients.join(','))}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+                        window.open(composeUrl, '_blank');
+                        botResponse = `Opening Gmail compose for mass email to: ${recipients.join(', ')}, subject: '${subject}', and body. Please review and send.`;
+                    } else {
+                        botResponse = "Please provide one or more recipients for the mass email, separated by commas.";
+                    }
+                }
+            }
+            // --- Help / Commands ---
+            else if (lowerCommand.includes('help') || lowerCommand.includes('commands') || lowerCommand.includes('what can you do')) {
+                botResponse = "I can:<ul><li>**Open Gmail:** 'Open Gmail', 'Check my inbox', 'Go to my emails'</li><li>**Compose Email:** 'Compose email to [name]', 'Write email', 'Start new email'</li><li>**Search Emails:** 'Search emails for [keyword]', 'Find emails about [topic]'</li><li>**Send Email:** 'Send email to [recipient] with subject [subject] and body [body]'</li><li>**Send Mass Email:** 'Send mass email to [recipient1, recipient2] with subject [subject] and body [body]'</li></ul>";
+            }
+            
+            setTimeout(() => addMessage(botResponse, 'bot'), 500); // Simulate bot thinking
+        }
+
+        sendButton.addEventListener('click', () => {
+            const command = chatInput.value.trim();
+            if (command) {
+                processCommand(command);
+                chatInput.value = '';
+            }
+        });
+
+        chatInput.addEventListener('keypress', (event) => {
+            if (event.key === 'Enter') {
+                sendButton.click();
+            }
+        });
+    </script>
+</body>
+</html>
